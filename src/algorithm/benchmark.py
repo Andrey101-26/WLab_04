@@ -10,6 +10,8 @@ from time import perf_counter
 from algorithm.datasets import KINDS, make_dataset
 from algorithm.sorting import bubble_sort, merge_sort
 
+BUBBLE_LIMIT = 10_000
+
 
 def measure(
     sort: Callable[[list[int]], list[int]], source: list[int], repeats: int
@@ -38,6 +40,7 @@ def run_benchmark(
         header = ["algorithm", "kind", "size", "repeats", "seed", "median_ms"]
         for number in range(1, repeats + 1):
             header.append(f"run_{number}_ms")
+        header.append('status')
         writer.writerow(header)
 
         sorts = {"bubble_sort": bubble_sort, "merge_sort": merge_sort}
@@ -45,18 +48,23 @@ def run_benchmark(
             for kind in KINDS:
                 source = make_dataset(kind, size, seed)
                 for name, sort in sorts.items():
-                    times = measure(sort, source, repeats)
                     row = [name, kind, str(size), str(repeats), str(seed)]
+                    if sort is bubble_sort and size > BUBBLE_LIMIT and kind not in (
+                        "ascending", "nearly_sorted"
+                    ):
+                        writer.writerow(row + [""] * (repeats + 1) + ["skipped_quadratic"])
+                        continue
+                    times = measure(sort, source, repeats)
                     row.append(f"{median(times):.6f}")
                     for time in times:
                         row.append(f"{time:.6f}")
-                    writer.writerow(row)
+                    writer.writerow(row + ["measured"])
 
 
 def main() -> None:
     """Читает параметры замера из командной строки."""
     parser = argparse.ArgumentParser(description="Сравнение времени сортировок")
-    parser.add_argument("--sizes", type=int, nargs="+", default=[100, 1000, 10000])
+    parser.add_argument("--sizes", type=int, nargs="+", default=[100, 1_000, 10_000, 100_000, 1_000_000])
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output", type=Path, default=Path("benchmark.csv"))
